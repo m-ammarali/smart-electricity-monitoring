@@ -1,0 +1,16 @@
+{
+  "date": "2026-06-26",
+  "time": "11:00",
+  "month": 6,
+  "year": 2026,
+  "temp": 25.3,
+  "humidity": 60.79,
+  "hourly_units": 0.47,
+  "today_units": 6.34,
+  "month_units": 420.04,
+  "peak": false,
+  "current_slab": "401-500",
+  "current_rate": 27.74,
+  "today_bill": 175.87,
+  "month_bill": 11651.91
+}
