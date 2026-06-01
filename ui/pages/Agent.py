@@ -6,6 +6,7 @@ import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from agent.agent import agent as create_agent
+from ui.utils.sidebar_common import render_sidebar
 
 # Page config
 st.set_page_config(
@@ -14,16 +15,8 @@ st.set_page_config(
     layout="wide"
 )
 
-with st.sidebar:
-
-    st.markdown("### ⚡ Smart Meter")
-    st.markdown("---")
-    st.markdown("**Navigation:**")
-
-    st.page_link("app.py", label="Home", icon="🏠")
-    st.page_link("pages/Stats.py", label="Data Analysis", icon="📊")
-    st.page_link("pages/Agent.py", label="Agent", icon="🤖")
-    st.page_link("pages/Settings.py", label="Settings", icon="⚙️")
+# Render common sidebar
+render_sidebar()
     
 # Load CSS
 with open("assets/style.css", "r") as f:

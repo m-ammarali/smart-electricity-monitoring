@@ -1,4 +1,5 @@
 import streamlit as st
+from utils.sidebar_common import render_sidebar
 
 def main():
     # Page config - Home page
@@ -8,17 +9,8 @@ def main():
         layout="wide"
     )
 
-    with st.sidebar:
-
-        st.markdown("### ⚡ Smart Meter")
-        st.markdown("---")
-        st.markdown("**Navigation:**")
-
-        st.page_link("app.py", label="Home", icon="🏠")
-        st.page_link("pages/Stats.py", label="Data Analysis", icon="📊")
-        st.page_link("pages/Agent.py", label="Agent", icon="🤖")
-        st.page_link("pages/Settings.py", label="Settings", icon="⚙️")
-
+    # Render common sidebar
+    render_sidebar()
 
     # Load CSS
     with open("assets/style.css", "r") as f:

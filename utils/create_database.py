@@ -18,9 +18,12 @@ def init_database():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             date TEXT NOT NULL,
             time TEXT NOT NULL,
+            hour INTEGER NOT NULL,
             month INTEGER NOT NULL,
             year INTEGER NOT NULL,
-            units_used REAL NOT NULL,
+            temp REAL,
+            humidity REAL,
+            hourly_units REAL NOT NULL,
             today_units REAL NOT NULL,
             month_units REAL NOT NULL,
             peak BOOLEAN NOT NULL,
@@ -28,13 +31,15 @@ def init_database():
             current_rate REAL NOT NULL,
             today_bill REAL NOT NULL,
             month_bill REAL NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(date, hour)
         )
     ''')
     
     # Create index on date for faster queries
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_date ON meter_readings(date)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_month_year ON meter_readings(month, year)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_date_hour ON meter_readings(date, hour)')
     
     conn.commit()
     conn.close()
@@ -44,24 +49,119 @@ def insert_meter_reading(row):
     conn = sqlite3.connect(str(DB_PATH))
     cursor = conn.cursor()
     
+    # Get values from lowercase column names
+    date_val = row.get('date')
+    time_val = row.get('time')
+    month_val = row.get('month')
+    year_val = row.get('year')
+    temp_val = row.get('temp')
+    humidity_val = row.get('humidity')
+    hourly_units_val = row.get('hourly_units') or row.get('units_used') or 0
+    today_units_val = row.get('today_units') or 0
+    month_units_val = row.get('month_units') or 0
+    peak_val = row.get('peak')
+    current_slab_val = row.get('current_slab')
+    current_rate_val = row.get('current_rate')
+    today_bill_val = row.get('today_bill') or 0
+    month_bill_val = row.get('month_bill') or 0
+    
+    # Extract hour from time (format: HH:MM)
+    try:
+        hour_val = int(time_val.split(':')[0]) if time_val else 0
+    except (ValueError, IndexError):
+        hour_val = 0
+    
     cursor.execute('''
         INSERT INTO meter_readings 
-        (date, time, month, year, units_used, today_units, month_units, 
+        (date, time, hour, month, year, temp, humidity, hourly_units, today_units, month_units, 
          peak, current_slab, current_rate, today_bill, month_bill)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''', (
-        row['Date'],
-        row['Time'],
-        row['Month'],
-        row['Year'],
-        row['Units_Used'],
-        row['Today_Units'],
-        row['Month_Units'],
-        row['Peak'],
-        row['Current_Slab'],
-        row['Current_Rate'],
-        row['Today_Bill'],
-        row['Month_Bill']
+        date_val,
+        time_val,
+        hour_val,
+        month_val,
+        year_val,
+        temp_val,
+        humidity_val,
+        hourly_units_val,
+        today_units_val,
+        month_units_val,
+        peak_val,
+        current_slab_val,
+        current_rate_val,
+        today_bill_val,
+        month_bill_val
+    ))
+    
+    conn.commit()
+    conn.close()
+
+def upsert_meter_reading(row):
+    """Insert or replace a meter reading if it already exists for the same date and hour."""
+    conn = sqlite3.connect(str(DB_PATH))
+    cursor = conn.cursor()
+    
+    # Get values from lowercase column names
+    date_val = row.get('date')
+    time_val = row.get('time')
+    month_val = row.get('month')
+    year_val = row.get('year')
+    temp_val = row.get('temp')
+    humidity_val = row.get('humidity')
+    hourly_units_val = row.get('hourly_units') or row.get('units_used') or 0
+    today_units_val = row.get('today_units') or 0
+    month_units_val = row.get('month_units') or 0
+    peak_val = row.get('peak')
+    current_slab_val = row.get('current_slab')
+    current_rate_val = row.get('current_rate')
+    today_bill_val = row.get('today_bill') or 0
+    month_bill_val = row.get('month_bill') or 0
+    
+    # Extract hour from time (format: HH:MM)
+    try:
+        hour_val = int(time_val.split(':')[0]) if time_val else 0
+    except (ValueError, IndexError):
+        hour_val = 0
+    
+    cursor.execute('''
+        INSERT OR REPLACE INTO meter_readings 
+        (date, time, hour, month, year, temp, humidity, hourly_units, today_units, month_units, 
+         peak, current_slab, current_rate, today_bill, month_bill, created_at)
+        VALUES (
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            ?,
+            CURRENT_TIMESTAMP
+        )
+    ''', (
+        date_val,
+        time_val,
+        hour_val,
+        month_val,
+        year_val,
+        temp_val,
+        humidity_val,
+        hourly_units_val,
+        today_units_val,
+        month_units_val,
+        peak_val,
+        current_slab_val,
+        current_rate_val,
+        today_bill_val,
+        month_bill_val
     ))
     
     conn.commit()
@@ -72,7 +172,7 @@ def load_meter_data_from_db():
     conn = sqlite3.connect(str(DB_PATH))
     
     query = '''
-        SELECT date, time, month, year, units_used, today_units, month_units,
+        SELECT date, time, month, year, temp, humidity, hourly_units, today_units, month_units,
                peak, current_slab, current_rate, today_bill, month_bill
         FROM meter_readings
         ORDER BY created_at
@@ -84,25 +184,10 @@ def load_meter_data_from_db():
     if df.empty:
         return pd.DataFrame()
     
-    # Rename columns to match expected format
-    df = df.rename(columns={
-        'units_used': 'Units_Used',
-        'today_units': 'Today_Units',
-        'month_units': 'Month_Units',
-        'current_slab': 'Current_Slab',
-        'current_rate': 'Current_Rate',
-        'today_bill': 'Today_Bill',
-        'month_bill': 'Month_Bill'
-    })
-    
-    # Convert date column to date object
-    df['Date'] = pd.to_datetime(df['date'], errors='coerce').dt.date
-    df['DateTime'] = pd.to_datetime(df['date'] + ' ' + df['time'], errors='coerce')
-    df['Hour'] = df['DateTime'].dt.hour.fillna(0).astype(int)
-    df['Day'] = df['DateTime'].dt.date
-    df['Month'] = df['month']
-    df['Year'] = df['year']
-    df['Peak'] = df['peak']
+    # Add derived columns for convenience
+    df['datetime'] = pd.to_datetime(df['date'] + ' ' + df['time'], errors='coerce')
+    df['hour'] = df['datetime'].dt.hour.fillna(0).astype(int)
+    df['day'] = df['datetime'].dt.date
     
     return df
 
@@ -111,7 +196,7 @@ def get_recent_readings(limit=1000):
     conn = sqlite3.connect(str(DB_PATH))
     
     query = f'''
-        SELECT date, time, month, year, units_used, today_units, month_units,
+        SELECT date, time, month, year, temp, humidity, hourly_units, today_units, month_units,
                peak, current_slab, current_rate, today_bill, month_bill
         FROM meter_readings
         ORDER BY created_at DESC
@@ -124,24 +209,10 @@ def get_recent_readings(limit=1000):
     if df.empty:
         return pd.DataFrame()
     
-    # Process similar to load_meter_data_from_db
-    df = df.rename(columns={
-        'units_used': 'Units_Used',
-        'today_units': 'Today_Units',
-        'month_units': 'Month_Units',
-        'current_slab': 'Current_Slab',
-        'current_rate': 'Current_Rate',
-        'today_bill': 'Today_Bill',
-        'month_bill': 'Month_Bill'
-    })
-    
-    df['Date'] = pd.to_datetime(df['date'], errors='coerce').dt.date
-    df['DateTime'] = pd.to_datetime(df['date'] + ' ' + df['time'], errors='coerce')
-    df['Hour'] = df['DateTime'].dt.hour.fillna(0).astype(int)
-    df['Day'] = df['DateTime'].dt.date
-    df['Month'] = df['month']
-    df['Year'] = df['year']
-    df['Peak'] = df['peak']
+    # Add derived columns for convenience
+    df['datetime'] = pd.to_datetime(df['date'] + ' ' + df['time'], errors='coerce')
+    df['hour'] = df['datetime'].dt.hour.fillna(0).astype(int)
+    df['day'] = df['datetime'].dt.date
     
     return df
 
@@ -150,7 +221,7 @@ def get_data_for_date_range(start_date, end_date):
     conn = sqlite3.connect(str(DB_PATH))
     
     query = '''
-        SELECT date, time, month, year, units_used, today_units, month_units,
+        SELECT date, time, month, year, temp, humidity, hourly_units, today_units, month_units,
                peak, current_slab, current_rate, today_bill, month_bill
         FROM meter_readings
         WHERE date BETWEEN ? AND ?
@@ -163,24 +234,10 @@ def get_data_for_date_range(start_date, end_date):
     if df.empty:
         return pd.DataFrame()
     
-    # Process similar to above
-    df = df.rename(columns={
-        'units_used': 'Units_Used',
-        'today_units': 'Today_Units',
-        'month_units': 'Month_Units',
-        'current_slab': 'Current_Slab',
-        'current_rate': 'Current_Rate',
-        'today_bill': 'Today_Bill',
-        'month_bill': 'Month_Bill'
-    })
-    
-    df['Date'] = pd.to_datetime(df['date'], errors='coerce').dt.date
-    df['DateTime'] = pd.to_datetime(df['date'] + ' ' + df['time'], errors='coerce')
-    df['Hour'] = df['DateTime'].dt.hour.fillna(0).astype(int)
-    df['Day'] = df['DateTime'].dt.date
-    df['Month'] = df['month']
-    df['Year'] = df['year']
-    df['Peak'] = df['peak']
+    # Add derived columns for convenience
+    df['datetime'] = pd.to_datetime(df['date'] + ' ' + df['time'], errors='coerce')
+    df['hour'] = df['datetime'].dt.hour.fillna(0).astype(int)
+    df['day'] = df['datetime'].dt.date
     
     return df
 

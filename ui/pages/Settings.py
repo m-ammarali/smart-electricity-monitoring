@@ -6,6 +6,7 @@ import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from ui.utils.data_handler import load_meter_settings, save_meter_settings
+from ui.utils.sidebar_common import render_sidebar
 
 # Page config
 st.set_page_config(
@@ -13,6 +14,9 @@ st.set_page_config(
     page_icon="⚙️",
     layout="wide"
 )
+
+# Render common sidebar
+render_sidebar()
 
 # Initialize session state
 if 'monthly_preset' not in st.session_state:
@@ -22,18 +26,6 @@ if 'monthly_preset' not in st.session_state:
     st.session_state.monthly_target = current_settings.get('monthly_target', 200)
     st.session_state.daily_preset_value = current_settings.get('daily_preset', 10)
 
-with st.sidebar:
-
-    st.markdown("### ⚡ Smart Meter")
-    st.markdown("---")
-    st.markdown("**Navigation:**")
-
-    st.page_link("app.py", label="Home", icon="🏠")
-    st.page_link("pages/Stats.py", label="Data Analysis", icon="📊")
-    st.page_link("pages/Agent.py", label="Agent", icon="🤖")
-    st.page_link("pages/Settings.py", label="Settings", icon="⚙️")
-
-    
 # Load CSS
 with open("assets/style.css", "r") as f:
     st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)

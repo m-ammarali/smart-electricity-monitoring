@@ -6,11 +6,11 @@ Run this once to migrate historical data from CSV to DB.
 
 import pandas as pd
 from pathlib import Path
-from utils.create_database import insert_meter_reading, init_database
+from utils.create_database import upsert_meter_reading, init_database
 
 def migrate_csv_to_db():
     """Migrate existing CSV data to database."""
-    csv_path = Path('D:\\smart-electricity-monitoring\\data\\smart_meter_live.csv')
+    csv_path = Path('meter-data/smart_meter_live.csv')
     if not csv_path.exists():
         print("No CSV file found to migrate.")
         return
@@ -26,30 +26,42 @@ def migrate_csv_to_db():
         print("CSV is empty, nothing to migrate.")
         return
     
-    required_columns = ['Date', 'Time', 'Month', 'Year', 'Units_Used', 'Today_Units', 
-                       'Month_Units', 'Peak', 'Current_Slab', 'Current_Rate', 
-                       'Today_Bill', 'Month_Bill']
+    # Check for actual CSV column names (lowercase)
+    required_columns = ['date', 'time', 'month', 'year', 'temp', 'humidity', 'hourly_units', 
+                       'today_units', 'month_units', 'peak', 'current_slab', 'current_rate', 
+                       'today_bill', 'month_bill']
     
     missing_columns = [col for col in required_columns if col not in df.columns]
     if missing_columns:
         print(f"CSV missing required columns: {missing_columns}")
+        print(f"Available columns: {df.columns.tolist()}")
         return
     
     print(f"Migrating {len(df)} records to database...")
     
     # Convert Peak column to boolean if it's string
-    if df['Peak'].dtype == 'object':
-        df['Peak'] = df['Peak'].map({'True': True, 'False': False, True: True, False: False})
+    if df['peak'].dtype == 'object':
+        df['peak'] = df['peak'].map({'True': True, 'False': False, True: True, False: False})
     
-    # Insert each row
-    for _, row in df.iterrows():
+    # Insert each row using upsert (handles duplicates)
+    success_count = 0
+    error_count = 0
+    for idx, row in df.iterrows():
         try:
-            insert_meter_reading(row.to_dict())
+            upsert_meter_reading(row.to_dict())
+            success_count += 1
+            if (idx + 1) % 100 == 0:
+                print(f"  Migrated {idx + 1}/{len(df)} records...")
         except Exception as e:
-            print(f"Error inserting row: {e}")
+            error_count += 1
+            if error_count <= 5:  # Print first 5 errors only
+                print(f"Error inserting row {idx}: {e}")
             continue
     
-    print("Migration completed successfully!")
+    print(f"\nMigration completed!")
+    print(f"  ✓ Successfully inserted: {success_count} records")
+    if error_count > 0:
+        print(f"  ✗ Failed: {error_count} records")
 
 if __name__ == "__main__":
     init_database()
